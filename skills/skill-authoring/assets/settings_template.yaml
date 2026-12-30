@@ -1,0 +1,107 @@
+# Settings for <tool>: one file per skill, shared by all its commands.
+#
+# This file holds addresses and the shape of authorization only. It contains
+# no secrets: long-lived logins, passwords and tokens live in the OS credential
+# store (Credential Manager); a bearer_exchange session token lives only in
+# auth-tokens.txt in the session work dir, with best-effort permissions. Never
+# put either here. Prefer an https base_url: a plain-http address puts the
+# credential on the wire. Placeholders such as {username},
+# {password}, {token} and {secret} inside an auth block are substituted in
+# memory for the duration of one request and are never persisted; they stay
+# quoted because an unquoted {..} would read as a YAML flow mapping.
+#
+# Style: block mappings, quotes only where YAML needs them. The CLI writes
+# its files in this same style, so a seeded file and a generated one look
+# alike.
+#
+# Every entry is self-contained: full base_url and a full auth block. There
+# is no inheritance, no anchors and no {cluster} substitution; repeating
+# blocks are plain copies.
+#
+# Key layout (all keys lowercase):
+#   levels: [env, system]  ->  envs -> <env> -> <system> -> entry
+#   levels: [env]          ->  envs -> <env> -> entry   (entry sits directly
+#                               under the env, no system level)
+# An env is "cluster" or "cluster.namespace"; the first dot separates them.
+
+levels: [env, system]
+# For a skill that addresses a single system per environment use:
+#   levels: [env]
+# and put the entry itself under each env key below.
+
+envs:
+  # type: basic - login and password from the credential store, sent as
+  # "Authorization: Basic base64(login:password)" with utf-8 encoding.
+  cluster-a.example:
+    svc-basic:
+      base_url: https://basic.example.com
+      auth:
+        type: basic
+
+  # type: bearer_static - a long-lived token kept in the credential store
+  # under the label "token" and sent as a bearer token.
+  cluster-b.example:
+    svc-static:
+      base_url: https://static.example.com
+      auth:
+        type: bearer_static
+
+  # type: bearer_exchange (JSON body) - login and password are exchanged for
+  # a session token; token_path points at the token in the JSON response.
+  # The token is cached in the session token file until the session ends.
+  cluster-c.example:
+    svc-exchange-json:
+      base_url: https://exchange-json.example.com
+      auth:
+        type: bearer_exchange
+        token_request:
+          url: https://auth.example.com/token
+          method: POST
+          body_format: json
+          body:
+            username: "{username}"
+            password: "{password}"
+            scope: api
+          token_path: access_token
+
+  # type: bearer_exchange (form body, OAuth2 client credentials) - the token
+  # request itself is authorized with HTTP Basic: login is the client id,
+  # password is the client secret, so no credentials appear in the body.
+  cluster-d.example:
+    svc-exchange-form:
+      base_url: https://exchange-form.example.com
+      auth:
+        type: bearer_exchange
+        token_request:
+          url: https://auth.example.com/oauth/token
+          method: POST
+          body_format: form
+          basic_auth: true
+          body:
+            grant_type: client_credentials
+          token_path: access_token
+
+  # type: custom_header - the secret value is stored in the credential store
+  # under the label "token" and placed into a named header. For this type a
+  # header block is required: name is the header, format contains {secret}.
+  cluster-e.example:
+    svc-custom:
+      base_url: https://custom.example.com
+      auth:
+        type: custom_header
+        header:
+          name: X-Api-Key
+          format: "{secret}"
+
+  # type: none - no authorization; the credential store is not used at all.
+  cluster-f.example:
+    svc-none:
+      base_url: https://none.example.com
+      auth:
+        type: none
+
+  # Optional fields for any entry (defaults apply when omitted):
+  #   timeout_seconds: 30                HTTP timeout for requests to base_url
+  #   auth_failure_statuses: [401, 403]  statuses treated as auth rejection
+  #   extra_headers:                     headers added to every request
+  #     X-Tenant: demo
